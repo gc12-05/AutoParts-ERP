@@ -1,0 +1,58 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: autoparts_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: autoparts
+      POSTGRES_PASSWORD: autoparts
+      POSTGRES_DB: autoparts_erp
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U autoparts']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: autoparts_backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://autoparts:autoparts@postgres:5432/autoparts_erp?schema=public
+      JWT_SECRET: ${JWT_SECRET:-change_this_super_secret_key}
+      JWT_EXPIRES_IN: 8h
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change_this_other_secret_key}
+      JWT_REFRESH_EXPIRES_IN: 7d
+      CORS_ORIGIN: '*'
+      BACKUP_DIR: /app/backups
+      BACKUP_CRON: '0 3 * * *'
+    volumes:
+      - backend_uploads:/app/src/uploads
+      - backend_backups:/app/backups
+    ports:
+      - '4000:4000'
+
+  frontend:
+    build: ./frontend
+    container_name: autoparts_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - '8080:80'
+
+volumes:
+  postgres_data:
+  backend_uploads:
+  backend_backups:
